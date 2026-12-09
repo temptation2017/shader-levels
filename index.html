@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>着色器数学十级 · shader-levels</title>
+<meta name="description" content="从亮度乘法到体积雾：十级着色器数学，每级一块可调的实时 WebGL 画面。">
+<style>
+  :root {
+    --bg: #14110e; --panel: #1d1915; --line: #332c25; --ink: #f3eadf;
+    --muted: #a89a8a; --copper: #e2a15a; --sage: #86b8a8; --code: #241f1a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body { font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 22px 28px 14px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: .02em; }
+  h1 span { color: var(--copper); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; margin-left: 8px; }
+  .sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .keys { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-family: ui-monospace, Menlo, monospace; color: var(--ink); }
+  .layout { display: grid; grid-template-columns: 230px 1fr; min-height: calc(100vh - 118px); }
+  nav { border-right: 1px solid var(--line); padding: 12px 10px; }
+  nav button {
+    display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: center;
+    width: 100%; text-align: left; background: transparent; color: var(--ink);
+    border: 1px solid transparent; border-radius: 8px; padding: 9px 10px; cursor: pointer; font: inherit;
+  }
+  nav button:hover { background: #221d18; }
+  nav button[aria-current="true"] { background: #2a231c; border-color: #4a3c2c; }
+  nav .num { font-family: ui-monospace, Menlo, monospace; color: var(--copper); font-size: 15px; }
+  nav .name { font-size: 14px; }
+  nav .en { display: block; color: var(--muted); font-size: 11px; font-family: ui-monospace, Menlo, monospace; }
+  main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, .85fr); gap: 18px; padding: 18px; }
+  .stage { position: relative; background: #0c0b09; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-height: 420px; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  .badge { position: absolute; left: 12px; top: 12px; background: rgba(20,17,14,.72); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 14px; }
+  .eyebrow { color: var(--copper); font-family: ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: .08em; }
+  h2 { margin: 4px 0 8px; font-size: 22px; }
+  .card p { margin: 0 0 8px; line-height: 1.65; color: #e7dccd; font-size: 14.5px; }
+  pre { margin: 8px 0 0; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow: auto; white-space: pre-wrap; color: #f6e7c8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.55; }
+  .controls { display: flex; flex-direction: column; gap: 12px; }
+  label.ctl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; color: var(--muted); }
+  label.ctl input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--copper); }
+  label.ctl output { color: var(--ink); font-family: ui-monospace, Menlo, monospace; }
+  .hint { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin: 0; }
+  .tags[hidden] { display: none; }
+  .tags { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; pointer-events: none; }
+  .tags span { flex: 1; text-align: center; }
+  .tags b { display: inline-block; background: rgba(20,17,14,.72); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 500; color: var(--ink); }
+  body { display: flex; flex-direction: column; }
+  .layout { flex: 1; min-height: 0; }
+  .err { display: none; padding: 16px; color: #f0c2b0; }
+  footer { padding: 10px 28px 18px; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--sage); }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { display: flex; gap: 6px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    nav button { min-width: 148px; }
+    main { grid-template-columns: 1fr; }
+    .stage { min-height: 320px; height: 52vh; }
+    header { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>着色器数学十级 <span>shader-levels</span></h1>
+    <p class="sub">从亮度乘法到体积雾。每一级是一块实时画面，拖滑杆或在画布上移动鼠标，就能看到公式在改什么。</p>
+  </div>
+  <div class="keys">切换级别：<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>0</kbd>–<kbd>9</kbd></div>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="十个级别"></nav>
+  <main>
+    <div class="stage">
+      <canvas id="gl"></canvas>
+      <div class="badge" id="badge">第 0 级</div>
+      <div class="tags" id="tags" hidden></div>
+      <div class="err" id="err">这个浏览器没有可用的 WebGL2，换一个较新的 Chrome、Firefox、Safari 或 Edge 再打开。</div>
+    </div>
+    <div class="side">
+      <section class="card">
+        <div class="eyebrow" id="eyebrow">LEVEL 0</div>
+        <h2 id="title">线性</h2>
+        <p id="blurb"></p>
+        <pre id="formula"></pre>
+      </section>
+      <section class="card controls" id="controls"></section>
+      <p class="hint" id="mousehint"></p>
+    </div>
+  </main>
+</div>
+<footer>
+  全部在浏览器本地用 WebGL 计算，不上传任何内容。级别划分参考公开文章
+  <a href="https://mini.gmshaders.com/p/10-math">Xor 的 “10 Levels of Shader Math”</a>
+  所归纳的学习路径；本页的讲解、公式展示和演示画面是独立实现。
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
